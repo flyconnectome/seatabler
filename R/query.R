@@ -73,7 +73,8 @@
 #' @export
 #' @examples
 #' \dontrun{
-#' con <- seatable_connection("https://cloud.seatable.io/", "BANCTABLE_TOKEN",
+#' con <- seatable_connection("https://cloud.seatable.io/",
+#'                            token_envvar = "BANCTABLE_TOKEN",
 #'                            workspace_id = "57832")
 #' seatable_query("SELECT * FROM banc_meta", con = con)
 #' }
