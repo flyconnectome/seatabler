@@ -76,6 +76,24 @@ test_that("st_coerce_df applies SeaTable column types (fix_coltypes)", {
   expect_identical(out$note, c("a", "b", "c"))
 })
 
+test_that("st_coerce_df writes round numbers out in full as text", {
+  tidf <- data.frame(name = "x", type = "formula", rtype = "character")
+  x <- function(cells) {
+    df <- data.frame(row = seq_along(cells))
+    df$x <- cells
+    st_coerce_df(df, tidf)$x
+  }
+  op <- options(scipen = 0)
+  on.exit(options(op))
+  expect_identical(x(c(100000, 3e9)), c("100000", "3000000000"))
+  # list columns with one, at most one, or several values per cell
+  expect_identical(x(list(100000, 3e9)), c("100000", "3000000000"))
+  expect_identical(x(list(100000, NULL)), c("100000", NA))
+  expect_identical(x(list(c(3e9, 100000), 5)), c("3000000000,100000", "5"))
+  # the user's own setting is put back
+  expect_identical(getOption("scipen"), 0L)
+})
+
 test_that("st_coerce_df parses timestamp columns to POSIXt", {
   df <- data.frame(`_mtime` = c("2021-06-23T07:01:00+00:00",
                                 "2022-01-12T09:30:00+00:00"),

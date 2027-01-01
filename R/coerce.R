@@ -20,6 +20,9 @@
 st_coerce_df <- function(df, tidf = NULL, collapse = TRUE) {
   if(!isTRUE(ncol(df)>0))
     return(df)
+  # write round numbers out in full when they become text, i.e. not "1e+05"
+  op=options(scipen=max(15, getOption("scipen")))
+  on.exit(options(op))
   nr=nrow(df)
   listcols=sapply(df, is.list)
   for(i in which(listcols)) {
