@@ -7,6 +7,8 @@
   values on another. Pages on which every selected cell is blank no longer lose
   their rows, and whole numbers of 2^53 or more are no longer rounded when there
   are blanks in the same column.
+* `seatable_list_rows()` uses the same code to join its pages, so it also keeps
+  whole numbers of 2^53 or more exact when there are blanks in the column.
 
 # seatabler 0.2.2
 

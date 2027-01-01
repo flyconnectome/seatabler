@@ -17,7 +17,7 @@ read_fake <- function(rows, schema, reader = c("query", "list_rows"), ...,
   )
 }
 
-for (reader in "query") {
+for (reader in c("query", "list_rows")) {
   test_that(paste(reader, "keeps large whole numbers exact across pages"), {
     skip_if_not(pandas_available(), "pandas not available")
     num <- fake_schema(n = "number")
