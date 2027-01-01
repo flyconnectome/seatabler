@@ -10,6 +10,27 @@
   to the same instant whatever its time zone or the time of year. This also
   stops `NA` dates crashing uploads. See the new "Dates and times" section in
   `?seatable_query`.
+* `seatable_query()` joins the pages of a paginated read before converting them
+  to R, rather than after. Converting each page separately could silently turn
+  whole numbers of 2^53 or more into garbage (e.g. 2^53 read back as about
+  4.45e-308), when a column had such values on one page and a blank or smaller
+  values on another. Pages on which every selected cell is blank no longer lose
+  their rows, and whole numbers of 2^53 or more are no longer rounded when there
+  are blanks in the same column.
+* `seatable_list_rows()` uses the same code to join its pages, so it also keeps
+  whole numbers of 2^53 or more exact when there are blanks in the column.
+* Blank cells in list columns other than multiple-select ones (collaborators,
+  images, files, links, geolocations) always read as `NA`. They could come back
+  as the text `"NaN"`.
+* Round numbers in text, formula and link-formula columns are written out in
+  full. Some came back in scientific notation, e.g. 100000 as `"1e+05"`.
+* Blanks among the numbers of a formula or text column read as `NA`. They used to
+  come back as the text `"NaN"`.
+* Date columns that mix cells with and without a time of day read the latter as
+  midnight UTC. They used to become `NA`.
+* `seatable_query()` no longer sends a one-row query after the first page to see
+  whether there are more rows; it just asks for the next page. If that fails,
+  the usual "partial result" warning is now given.
 
 # seatabler 0.2.2
 

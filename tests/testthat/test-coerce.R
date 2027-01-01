@@ -36,11 +36,9 @@ test_that("st_coerce_df treats a scalar NA multi-select cell as empty", {
   out <- seatabler:::st_coerce_df(df, tidf = tidf, collapse = TRUE)
   expect_equal(out$tags, c("a,b", NA))
 
-  # without the schema it cannot know `tags` is multi-select, so the scalar NA
-  # is collapsed like any value and stringifies to a literal "NA" -- exactly the
-  # bug the schema-aware path above prevents.
+  # the same goes for list columns that are not known to be multi-select
   out2 <- seatabler:::st_coerce_df(df, tidf = NULL, collapse = TRUE)
-  expect_equal(out2$tags, c("a,b", "NA"))
+  expect_equal(out2$tags, c("a,b", NA))
 })
 
 test_that("st_coerce_df unlists an all-length-1 list column", {
@@ -76,6 +74,33 @@ test_that("st_coerce_df applies SeaTable column types (fix_coltypes)", {
   expect_identical(out$n, c(1, 2, 3))
   expect_type(out$flag, "logical")
   expect_identical(out$note, c("a", "b", "c"))
+})
+
+test_that("st_coerce_df writes round numbers out in full as text", {
+  tidf <- data.frame(name = "x", type = "formula", rtype = "character")
+  x <- function(cells) {
+    df <- data.frame(row = seq_along(cells))
+    df$x <- cells
+    st_coerce_df(df, tidf)$x
+  }
+  op <- options(scipen = 0)
+  on.exit(options(op))
+  expect_identical(x(c(100000, 3e9)), c("100000", "3000000000"))
+  # list columns with one, at most one, or several values per cell
+  expect_identical(x(list(100000, 3e9)), c("100000", "3000000000"))
+  expect_identical(x(list(100000, NULL)), c("100000", NA))
+  expect_identical(x(list(c(3e9, 100000), 5)), c("3000000000,100000", "5"))
+  # the user's own setting is put back
+  expect_identical(getOption("scipen"), 0L)
+})
+
+test_that("st_coerce_df reads a blank in a numeric column as NA in text", {
+  tidf <- data.frame(name = c("x", "i"), type = "formula", rtype = "character")
+  df <- data.frame(x = c(3, NaN, NA))
+  df$i <- bit64::as.integer64(c("720575940621039145", NA, "5"))
+  out <- st_coerce_df(df, tidf)
+  expect_identical(out$x, c("3", NA, NA))
+  expect_identical(out$i, c("720575940621039145", NA, "5"))
 })
 
 test_that("st_coerce_df parses timestamp columns to POSIXt", {

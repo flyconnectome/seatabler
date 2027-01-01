@@ -2,12 +2,8 @@
 #
 # Vertical slice ported from fafbseg::flytable_query, generalised to take a
 # connection. The pagination logic is carried over verbatim (it was recently
-# hardened for servers whose per-call SQL row cap is unknown). The pandas -> R
-# conversion is delegated to nat.python::pandas2df, which recovers 64-bit ids as
-# bit64 integers, flattens scalar object columns and turns datetimes into
-# POSIXct. Multiple-select columns come back from pandas2df as list-columns
-# (it has no SeaTable schema to collapse them); st_coerce_lists() finishes the
-# job here.
+# hardened for servers whose per-call SQL row cap is unknown). Pages stay in
+# pandas until the read is complete, then st_pages2df() joins and converts them.
 
 #' Run a SQL query against a SeaTable server
 #'
@@ -130,31 +126,28 @@ seatable_query <- function(sql, con = default_connection(),
               attempt, " of ", retries, ").")
       Sys.sleep(backoff)
     }
-    pd <- reticulate::import("pandas")
-    reticulate::py_capture_output(pdd <- reticulate::py_call(pd$DataFrame, ll))
-    if (python) return(pdd)
-    df <- nat.python::pandas2df(pdd)
-    df <- st_coerce_df(df, tidf = colinfo, collapse = collapse_lists)
-    fields <- sql2fields(sqltext)
-    toorder <- if (length(fields) == 1 && fields == "*")
-      intersect(colinfo$name, colnames(df)) else intersect(fields, colnames(df))
-    df[c(toorder, setdiff(colnames(df), toorder))]
+    st_rows2pandas(ll)
   }
+  finish <- function(pages)
+    st_pages2df(pages, colinfo, fields = sql2fields(sql),
+                collapse_lists = collapse_lists)
 
   do_paginate <- isTRUE(paginate) && !python && !has_own_limit && is.finite(limit)
   if (!do_paginate) {
     sqltext <- if (!has_own_limit) paste(sql, "LIMIT", limit) else sql
-    return(run_one(sqltext))
+    page <- run_one(sqltext)
+    if (is.null(page)) return(NULL)
+    return(if (python) st_join_pages(list(page)) else finish(list(page)))
   }
 
   if (is.null(chunksize)) {
     guaranteed_cap <- 10000L
     page1 <- run_one(paste(sql, "LIMIT", limit, "OFFSET 0"))
     if (is.null(page1)) return(NULL)
-    np1 <- nrow(page1)
-    if (np1 >= limit || np1 < guaranteed_cap) return(page1)
-    probe <- run_one(paste(sql, "LIMIT 1 OFFSET", np1))
-    if (is.null(probe) || nrow(probe) == 0) return(page1)
+    np1 <- reticulate::py_len(page1)
+    if (np1 >= limit || np1 < guaranteed_cap) return(finish(list(page1)))
+    # Short of `limit`, so either that is every row or the server capped the
+    # call at np1 rows. Asking for the next np1 tells us which.
     cap <- np1
     pages <- list(page1)
     offset <- np1
@@ -179,18 +172,15 @@ seatable_query <- function(sql, con = default_connection(),
               ". Re-run to try again, or raise `retries`.")
       break
     }
-    if (nrow(page) == 0) break
+    np <- reticulate::py_len(page)
+    if (np == 0) break
     pages[[length(pages) + 1]] <- page
-    offset <- offset + nrow(page)
-    if (nrow(page) < ps) break
+    offset <- offset + np
+    if (np < ps) break
   }
   if (length(pages) == 0) return(NULL)
   if (isTRUE(progress)) message("Read ", offset, " rows.")
-  out <- if (length(pages) == 1) pages[[1]] else {
-    tt <- try(do.call(rbind, pages), silent = TRUE)
-    if (inherits(tt, "try-error")) tt <- dplyr::bind_rows(pages)
-    tt
-  }
+  out <- finish(pages)
   if (nrow(out) > limit) out <- out[seq_len(limit), , drop = FALSE]
   out
 }

@@ -1,8 +1,6 @@
 # Non-SQL read paths: list_rows (the SDK's paginated row listing) and
 # list_selected (a thin SQL builder over seatable_query). Both return the same
-# post-processed data.frame that seatable_query does: nat.python::pandas2df()
-# for the pandas -> R conversion, then st_coerce_lists() for the schema-aware
-# collapsing of multiple-select columns that pandas2df leaves as list-columns.
+# post-processed data.frame that seatable_query does, via st_pages2df().
 
 #' List rows from a SeaTable table
 #'
@@ -51,8 +49,7 @@ seatable_list_rows <- function(table, base = NULL, con = default_connection(),
   ncols <- max(length(colinfo$name), 1L)
   if (is.null(chunksize)) chunksize <- pmin(floor(1e6 / ncols), 50000L)
 
-  pd <- reticulate::import("pandas")
-  frames <- list()
+  pages <- list()
   start <- as.integer(start)
   offset <- start
   repeat {
@@ -64,29 +61,24 @@ seatable_list_rows <- function(table, base = NULL, con = default_connection(),
                               view_name = view_name, order_by = order_by,
                               desc = desc, start = as.integer(offset),
                               limit = lim)
-    reticulate::py_capture_output(pdd <- reticulate::py_call(pd$DataFrame, ll))
-    n <- as.integer(reticulate::py_to_r(pdd$shape)[[1]])
+    page <- st_rows2pandas(ll)
+    n <- reticulate::py_len(page)
     # An empty page is the only reliable end-of-table signal (see @details).
     if (n == 0) break
-    frames[[length(frames) + 1]] <- pdd
+    pages[[length(pages) + 1]] <- page
     offset <- offset + n
   }
 
-  if (length(frames) == 0) {
+  if (length(pages) == 0) {
     empty <- stats::setNames(
       as.data.frame(replicate(length(colinfo$name), character(0),
                               simplify = FALSE), stringsAsFactors = FALSE),
       colinfo$name)
-    return(if (python) reticulate::py_call(pd$DataFrame) else empty)
+    return(if (python) st_rows2pandas(list()) else empty)
   }
-  pdd <- if (length(frames) == 1) frames[[1]]
-         else reticulate::py_call(pd$concat, frames, ignore_index = TRUE)
-  if (python) return(pdd)
+  if (python) return(st_join_pages(pages))
 
-  df <- nat.python::pandas2df(pdd)
-  df <- st_coerce_df(df, tidf = colinfo, collapse = collapse_lists)
-  toorder <- intersect(colinfo$name, colnames(df))
-  df <- df[c(toorder, setdiff(colnames(df), toorder))]
+  df <- st_pages2df(pages, colinfo, collapse_lists = collapse_lists)
   if (is.finite(limit) && nrow(df) > limit) df <- df[seq_len(limit), , drop = FALSE]
   df
 }
