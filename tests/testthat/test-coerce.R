@@ -224,3 +224,17 @@ test_that("st_parse_date leaves already-parsed times alone", {
   expect_identical(sp(x), x)
   expect_identical(sp(x, colinfo = list(format = "YYYY-MM-DD HH:mm")), x)
 })
+
+test_that("user-named created / modified time columns honour their offset", {
+  df <- data.frame(Created = "2025-07-15T12:00:00.123+01:00",
+                   Modified = "2025-07-15T12:00:00.123+01:00",
+                   When = "2025-07-15T12:00:00+01:00", stringsAsFactors = FALSE)
+  tt <- data.frame(name = c("Created", "Modified", "When"),
+                   type = c("ctime", "mtime", "date"), rtype = "POSIXct",
+                   stringsAsFactors = FALSE)
+  out <- seatabler:::st_coerce_df(df, tidf = tt)
+  fmt <- function(x) format(x, "%Y-%m-%d %H:%M:%S", tz = "UTC")
+  expect_identical(fmt(out$Created), "2025-07-15 11:00:00")
+  expect_identical(fmt(out$Modified), "2025-07-15 11:00:00")
+  expect_identical(fmt(out$When), "2025-07-15 12:00:00")
+})

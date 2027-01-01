@@ -76,8 +76,8 @@ st_fix_coltypes <- function(df, tidf, tz='UTC') {
     newtype=tidf$rtype[match(col, tidf$name)]
     curtype=coltypes[col]
     if(isTRUE(curtype==newtype) || coltypes[col]=="list") next
-    if(col %in% c("_mtime", "_ctime") || isTRUE(sttype=='mtime')) {
-      # one of the automatic timestamp columns
+    if(col %in% c("_mtime", "_ctime") || isTRUE(sttype %in% c('mtime', 'ctime'))) {
+      # one of the automatic timestamp columns, including user-named ones
       df[[col]]=st_parse_date(df[[col]], format = 'timestamp', tz=tz)
     } else {
       if(is.na(newtype)) next
