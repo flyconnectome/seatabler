@@ -317,8 +317,13 @@ df2seatable <- function(df, append = TRUE, multi_select_cols = character(0),
   # A time going to a date-only column keeps the calendar date shown in its own
   # time zone: as.POSIXct("2025-07-15") is local midnight, which in BST is still
   # the 14th in UTC.
-  for (i in which(vapply(df, st_is_date, logical(1)))) {
-    df[[i]] <- st_format_dates(df[[i]], colnames(df)[i] %in% date_only_cols)
+  for (i in which(vapply(df, st_has_dates, logical(1)))) {
+    dateonly <- colnames(df)[i] %in% date_only_cols
+    fmt <- function(x) st_format_dates(x, dateonly)
+    # in a list column the dates are in the cells; unlist() below would turn
+    # them into bare numbers
+    df[[i]] <- if (st_is_date(df[[i]])) fmt(df[[i]])
+    else lapply(df[[i]], function(v) if (st_is_date(v)) fmt(v) else v)
   }
 
   multi_select_cols <- intersect(multi_select_cols, colnames(df))
@@ -336,6 +341,12 @@ df2seatable <- function(df, append = TRUE, multi_select_cols = character(0),
 }
 
 st_is_date <- function(x) inherits(x, c("POSIXt", "Date"))
+
+# is x a date(-time) column, or a list column with a date(-time) in any cell?
+# (POSIXlt is itself a list, so check its class first)
+st_has_dates <- function(x) {
+  st_is_date(x) || (is.list(x) && any(vapply(x, st_is_date, logical(1))))
+}
 
 # format dates or times for upload; see df2seatable for the conventions
 st_format_dates <- function(x, dateonly) {
@@ -375,7 +386,7 @@ st_resolve_multi_select_cols <- function(df, table, base, con, multi_select_cols
 # which date(-time) columns of df go to a SeaTable date column whose declared
 # format has no time part. Only looks up the schema when df has such columns.
 st_date_only_cols <- function(df, table, base, con) {
-  timecols <- colnames(df)[vapply(df, st_is_date, logical(1))]
+  timecols <- colnames(df)[vapply(df, st_has_dates, logical(1))]
   if (length(timecols) == 0) return(character(0))
   tidf <- seatable_columns(table, base = base, con = con)
   dateonly <- vapply(tidf$data, function(d)

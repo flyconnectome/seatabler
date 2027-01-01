@@ -41,6 +41,21 @@ test_that("times sent to a date-only column keep their own calendar date", {
   expect_identical(out$when, c("2025-07-14 23:00:00", NA))
 })
 
+test_that("dates held in a list column are sent as dates", {
+  noon <- as.POSIXct("2025-07-15 12:00:00", tz = "Europe/London")
+  midnight <- as.POSIXct("2025-07-15", tz = "Europe/London")
+  df <- data.frame(row_id = c("r1", "r2"), stringsAsFactors = FALSE)
+  df$when <- list(noon, NA)
+  df$first_na <- list(NA, as.POSIXlt(noon))
+  df$date <- list(as.Date("2025-07-15"), NA)
+  df$day <- list(midnight, NA)
+  out <- seatabler:::df2seatable(df, append = FALSE, date_only_cols = "day")
+  expect_identical(out$when, c("2025-07-15 11:00:00", NA))
+  expect_identical(out$first_na, c(NA, "2025-07-15 11:00:00"))
+  expect_identical(out$date, c("2025-07-15", NA))
+  expect_identical(out$day, c("2025-07-15", NA))
+})
+
 test_that("st_date_only_cols finds date-only targets from the schema", {
   tidf <- data.frame(name = c("day", "eu", "when", "nofmt", "txt"),
                      type = c("date", "date", "date", "date", "text"),
