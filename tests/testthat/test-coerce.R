@@ -120,6 +120,23 @@ test_that("st_parse_date warns and passes through an unrecognised format", {
   expect_warning(out <- sp("x", colinfo = list(format = "DD/MM/YYYY")),
                  "Unrecognised date format")
   expect_identical(out, "x")
+  expect_warning(out <- sp("23/06/2021", colinfo = list(format = "DD/MM/YYYY")),
+                 "Unrecognised date format")
+  expect_identical(out, "23/06/2021")
+})
+
+test_that("st_parse_date reads columns with other display formats", {
+  # the format only affects the web page; values still come year first
+  x <- c("2025-07-15T12:00:00+01:00", "2025-01-15 12:00", "", NA)
+  out <- expect_silent(sp(x, colinfo = list(format = "DD/MM/YYYY HH:mm")))
+  expect_identical(format(out, "%Y-%m-%d %H:%M", tz = "UTC"),
+                   c("2025-07-15 12:00", "2025-01-15 12:00", NA, NA))
+  out <- expect_silent(sp(x, colinfo = list(format = "M/D/YYYY")))
+  expect_identical(format(out, "%Y-%m-%d %H:%M", tz = "UTC"),
+                   c("2025-07-15 00:00", "2025-01-15 00:00", NA, NA))
+  # nothing to read in this batch of rows
+  out <- expect_silent(sp(c(NA, NA), colinfo = list(format = "DD.MM.YYYY")))
+  expect_s3_class(out, "POSIXt")
 })
 
 test_that("st_parse_date guesses the format from the values", {
@@ -148,4 +165,93 @@ test_that("st_parse_date has a base-R fallback when lubridate is off", {
   out <- sp("2021-06-23T07:01:00+00:00", lubridate = FALSE)
   expect_s3_class(out, "POSIXt")
   expect_identical(format(out, tz = "UTC"), "2021-06-23 07:01:00")
+})
+
+test_that("st_parse_date reads ISO date cells as UTC wall-clock time", {
+  # the server tags stored wall-clock values with its local offset (BST/GMT),
+  # often mixed in one column; writers sent UTC, so the offset is ignored
+  x <- c("2022-04-26T22:12:00+01:00", "2022-09-30T20:19:00Z",
+         "2024-05-20T02:02:00+00:00", "2025-10-04T11:30:16.642+01:00",
+         "2024-05-20T02:02", "2021-06-23 07:01", NA)
+  want <- c("2022-04-26 22:12:00", "2022-09-30 20:19:00", "2024-05-20 02:02:00",
+            "2025-10-04 11:30:16", "2024-05-20 02:02:00", "2021-06-23 07:01:00",
+            NA)
+  for (lub in c(TRUE, FALSE)) {
+    if (lub && !requireNamespace("lubridate", quietly = TRUE)) next
+    for (ci in list(NULL, list(format = "YYYY-MM-DD HH:mm"))) {
+      out <- sp(x, colinfo = ci, lubridate = lub)
+      expect_s3_class(out, "POSIXt")
+      expect_identical(format(out, "%Y-%m-%d %H:%M:%S", tz = "UTC"), want)
+    }
+  }
+})
+
+test_that("date-only columns keep the calendar date across zone offsets", {
+  # local midnight in BST / CEST would fall on the previous day in UTC
+  x <- c("2026-08-18T00:00:00+02:00", "2025-02-08T00:00:00+01:00",
+         "2025-10-19T00:00:00Z", "2021-06-23", NA)
+  for (lub in c(TRUE, FALSE)) {
+    if (lub && !requireNamespace("lubridate", quietly = TRUE)) next
+    out <- sp(x, colinfo = list(format = "YYYY-MM-DD"), lubridate = lub)
+    expect_s3_class(out, "POSIXt")
+    expect_identical(format(out, "%Y-%m-%d %H:%M", tz = "UTC"),
+                     c("2026-08-18 00:00", "2025-02-08 00:00",
+                       "2025-10-19 00:00", "2021-06-23 00:00", NA))
+  }
+})
+
+test_that("system timestamps honour their zone offset", {
+  # _mtime / now() are server instants, e.g. across the BST/GMT change
+  x <- c("2025-10-04T11:30:16.642+01:00", "2025-02-18T14:23:42.771Z",
+         "2026-11-14T14:38:40.512838387Z", "2026-03-29T01:30:00+00:00",
+         "2026-03-29T03:30:00+01:00", NA)
+  for (lub in c(TRUE, FALSE)) {
+    if (lub && !requireNamespace("lubridate", quietly = TRUE)) next
+    out <- sp(x, format = "timestamp", lubridate = lub)
+    expect_identical(format(out, "%Y-%m-%d %H:%M:%S", tz = "UTC"),
+                     c("2025-10-04 10:30:16", "2025-02-18 14:23:42",
+                       "2026-11-14 14:38:40", "2026-03-29 01:30:00",
+                       "2026-03-29 02:30:00", NA))
+  }
+})
+
+test_that("st_parse_date reads space-separated times with seconds", {
+  # older servers, and the python client without the API gateway, give this form
+  x <- c("2021-08-05 08:30:00", "2021-08-06 09:15:20", "2021-06-23 07:01",
+         "2021-08-05 08:30:00Z", NA)
+  want <- c("2021-08-05 08:30:00", "2021-08-06 09:15:20", "2021-06-23 07:01:00",
+            "2021-08-05 08:30:00", NA)
+  lubs <- c(FALSE, if (requireNamespace("lubridate", quietly = TRUE)) TRUE)
+  for (lub in lubs) {
+    for (ci in list(NULL, list(format = "YYYY-MM-DD HH:mm"))) {
+      out <- sp(x, colinfo = ci, lubridate = lub)
+      expect_identical(format(out, "%Y-%m-%d %H:%M:%S", tz = "UTC"), want)
+      # a column in which every cell has seconds
+      out <- sp(x[1:2], colinfo = ci, lubridate = lub)
+      expect_identical(format(out, "%Y-%m-%d %H:%M:%S", tz = "UTC"), want[1:2])
+    }
+    out <- sp(x, colinfo = list(format = "YYYY-MM-DD"), lubridate = lub)
+    expect_identical(format(out, "%Y-%m-%d", tz = "UTC"), substr(want, 1, 10))
+  }
+})
+
+test_that("st_parse_date leaves already-parsed times alone", {
+  x <- as.POSIXct(c("2025-07-15 00:00:00", "2025-07-15 12:00:00", NA),
+                  tz = "UTC")
+  expect_identical(sp(x), x)
+  expect_identical(sp(x, colinfo = list(format = "YYYY-MM-DD HH:mm")), x)
+})
+
+test_that("user-named created / modified time columns honour their offset", {
+  df <- data.frame(Created = "2025-07-15T12:00:00.123+01:00",
+                   Modified = "2025-07-15T12:00:00.123+01:00",
+                   When = "2025-07-15T12:00:00+01:00", stringsAsFactors = FALSE)
+  tt <- data.frame(name = c("Created", "Modified", "When"),
+                   type = c("ctime", "mtime", "date"), rtype = "POSIXct",
+                   stringsAsFactors = FALSE)
+  out <- seatabler:::st_coerce_df(df, tidf = tt)
+  fmt <- function(x) format(x, "%Y-%m-%d %H:%M:%S", tz = "UTC")
+  expect_identical(fmt(out$Created), "2025-07-15 11:00:00")
+  expect_identical(fmt(out$Modified), "2025-07-15 11:00:00")
+  expect_identical(fmt(out$When), "2025-07-15 12:00:00")
 })
