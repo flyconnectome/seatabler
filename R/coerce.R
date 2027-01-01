@@ -106,6 +106,8 @@ st_parse_date <- function(x, colinfo=NULL,
             ymd="%Y-%m-%d",
             timestamp="%Y-%m-%dT%H:%M:%OS%z")
   format=match.arg(format)
+  # already parsed upstream, e.g. from a pandas datetime column
+  if (inherits(x, 'POSIXt')) return(x)
   # system timestamps (_mtime, now()) are true instants: honour their offset
   instant <- identical(format, 'timestamp')
   format <- if(format!="guess") format

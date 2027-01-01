@@ -217,3 +217,10 @@ test_that("st_parse_date reads space-separated times with seconds", {
     expect_identical(format(out, "%Y-%m-%d", tz = "UTC"), substr(want, 1, 10))
   }
 })
+
+test_that("st_parse_date leaves already-parsed times alone", {
+  x <- as.POSIXct(c("2025-07-15 00:00:00", "2025-07-15 12:00:00", NA),
+                  tz = "UTC")
+  expect_identical(sp(x), x)
+  expect_identical(sp(x, colinfo = list(format = "YYYY-MM-DD HH:mm")), x)
+})
