@@ -24,19 +24,23 @@ json_resp <- function(status, body)
                   body = charToRaw(body))
 
 test_that("seatable_http_error prefers SeaTable's error_message field", {
-  err <- seatabler:::seatable_http_error(
-    json_resp(400L, '{"error_message":"bad column"}'), 400L)
-  expect_match(err, "HTTP 400")
-  expect_match(err, "bad column")
+  # match the whole message: the raw body, used when no field is found, would
+  # also contain the text
+  expect_identical(
+    seatabler:::seatable_http_error(json_resp(
+      400L, '{"detail":"dt","error_msg":"em","error_message":"bad column"}'),
+      400L),
+    "SeaTable REST request failed (HTTP 400): bad column")
 })
 
 test_that("seatable_http_error falls back through error_msg and detail", {
-  expect_match(
-    seatabler:::seatable_http_error(json_resp(400L, '{"error_msg":"em"}'), 400L),
-    "em")
-  expect_match(
+  expect_identical(
+    seatabler:::seatable_http_error(
+      json_resp(400L, '{"detail":"dt","error_msg":"em"}'), 400L),
+    "SeaTable REST request failed (HTTP 400): em")
+  expect_identical(
     seatabler:::seatable_http_error(json_resp(400L, '{"detail":"dt"}'), 400L),
-    "dt")
+    "SeaTable REST request failed (HTTP 400): dt")
   # none of the known fields: fall back to the raw body string
   expect_match(
     seatabler:::seatable_http_error(json_resp(400L, '{"x":1}'), 400L),
