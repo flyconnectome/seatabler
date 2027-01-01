@@ -160,7 +160,7 @@ test_that("st_parse_date reads ISO date cells as UTC wall-clock time", {
             "2025-10-04 11:30:16", "2024-05-20 02:02:00", "2021-06-23 07:01:00",
             NA)
   for (lub in c(TRUE, FALSE)) {
-    skip_if(lub && !requireNamespace("lubridate", quietly = TRUE))
+    if (lub && !requireNamespace("lubridate", quietly = TRUE)) next
     for (ci in list(NULL, list(format = "YYYY-MM-DD HH:mm"))) {
       out <- sp(x, colinfo = ci, lubridate = lub)
       expect_s3_class(out, "POSIXt")
@@ -174,7 +174,7 @@ test_that("date-only columns keep the calendar date across zone offsets", {
   x <- c("2026-08-18T00:00:00+02:00", "2025-02-08T00:00:00+01:00",
          "2025-10-19T00:00:00Z", "2021-06-23", NA)
   for (lub in c(TRUE, FALSE)) {
-    skip_if(lub && !requireNamespace("lubridate", quietly = TRUE))
+    if (lub && !requireNamespace("lubridate", quietly = TRUE)) next
     out <- sp(x, colinfo = list(format = "YYYY-MM-DD"), lubridate = lub)
     expect_s3_class(out, "POSIXt")
     expect_identical(format(out, "%Y-%m-%d %H:%M", tz = "UTC"),
@@ -189,7 +189,7 @@ test_that("system timestamps honour their zone offset", {
          "2026-11-14T14:38:40.512838387Z", "2026-03-29T01:30:00+00:00",
          "2026-03-29T03:30:00+01:00", NA)
   for (lub in c(TRUE, FALSE)) {
-    skip_if(lub && !requireNamespace("lubridate", quietly = TRUE))
+    if (lub && !requireNamespace("lubridate", quietly = TRUE)) next
     out <- sp(x, format = "timestamp", lubridate = lub)
     expect_identical(format(out, "%Y-%m-%d %H:%M:%S", tz = "UTC"),
                      c("2025-10-04 10:30:16", "2025-02-18 14:23:42",
