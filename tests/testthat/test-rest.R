@@ -24,6 +24,7 @@ json_resp <- function(status, body)
                   body = charToRaw(body))
 
 test_that("seatable_http_error prefers SeaTable's error_message field", {
+  skip_if_not_installed("httr2")
   # match the whole message: the raw body, used when no field is found, would
   # also contain the text
   expect_identical(
@@ -34,6 +35,7 @@ test_that("seatable_http_error prefers SeaTable's error_message field", {
 })
 
 test_that("seatable_http_error falls back through error_msg and detail", {
+  skip_if_not_installed("httr2")
   expect_identical(
     seatabler:::seatable_http_error(
       json_resp(400L, '{"detail":"dt","error_msg":"em"}'), 400L),
@@ -48,6 +50,7 @@ test_that("seatable_http_error falls back through error_msg and detail", {
 })
 
 test_that("seatable_http_error annotates rate limits and 404s", {
+  skip_if_not_installed("httr2")
   expect_match(
     seatabler:::seatable_http_error(json_resp(429L, '{"error_message":"slow"}'), 429L),
     "rate limit")
@@ -57,6 +60,7 @@ test_that("seatable_http_error annotates rate limits and 404s", {
 })
 
 test_that("seatable_http_error abbreviates a non-JSON (HTML) body", {
+  skip_if_not_installed("httr2")
   html <- httr2::response(
     status_code = 500L, headers = list(`Content-Type` = "text/html"),
     body = charToRaw("<html><head><title>Server Error</title></head></html>"))
