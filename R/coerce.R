@@ -116,7 +116,12 @@ st_parse_date <- function(x, colinfo=NULL,
       "ymdhm"
     else if(colinfo$format=="YYYY-MM-DD")
       "ymd"
-    else {
+    else if (all(is.na(x) | !nzchar(x) |
+                 grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}", x, perl = TRUE))) {
+      # other formats, e.g. "DD/MM/YYYY HH:mm", only change how the web page
+      # shows the date: the values themselves are still year-month-day
+      if (grepl("H", colinfo$format, fixed = TRUE)) "ymdhm" else "ymd"
+    } else {
       warning("Unrecognised date format:", colinfo$format)
       NA
     }

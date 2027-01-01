@@ -120,6 +120,23 @@ test_that("st_parse_date warns and passes through an unrecognised format", {
   expect_warning(out <- sp("x", colinfo = list(format = "DD/MM/YYYY")),
                  "Unrecognised date format")
   expect_identical(out, "x")
+  expect_warning(out <- sp("23/06/2021", colinfo = list(format = "DD/MM/YYYY")),
+                 "Unrecognised date format")
+  expect_identical(out, "23/06/2021")
+})
+
+test_that("st_parse_date reads columns with other display formats", {
+  # the format only affects the web page; values still come year first
+  x <- c("2025-07-15T12:00:00+01:00", "2025-01-15 12:00", "", NA)
+  out <- expect_silent(sp(x, colinfo = list(format = "DD/MM/YYYY HH:mm")))
+  expect_identical(format(out, "%Y-%m-%d %H:%M", tz = "UTC"),
+                   c("2025-07-15 12:00", "2025-01-15 12:00", NA, NA))
+  out <- expect_silent(sp(x, colinfo = list(format = "M/D/YYYY")))
+  expect_identical(format(out, "%Y-%m-%d %H:%M", tz = "UTC"),
+                   c("2025-07-15 00:00", "2025-01-15 00:00", NA, NA))
+  # nothing to read in this batch of rows
+  out <- expect_silent(sp(c(NA, NA), colinfo = list(format = "DD.MM.YYYY")))
+  expect_s3_class(out, "POSIXt")
 })
 
 test_that("st_parse_date guesses the format from the values", {
