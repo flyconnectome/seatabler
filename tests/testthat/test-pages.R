@@ -145,6 +145,32 @@ test_that("seatable_query finds the server's own cap on rows per call", {
   expect_identical(df$n, seq_len(12000L))
 })
 
+test_that("seatable_query asks for no more pages than it needs", {
+  skip_if_not(pandas_available(), "pandas not available")
+  rows <- paste0("[", paste(rep('{"n":1}', 20000), collapse = ","), "]")
+  offsets <- function(base, ...) {
+    read_fake(base, fake_schema(n = "number"), chunksize = NULL, ...)
+    sub(".* OFFSET ", "", reticulate::py_to_r(base$calls))
+  }
+  expect_identical(offsets(fake_base(rows, cap = 15000)), c("0", "15000"))
+  expect_identical(offsets(fake_base(rows, cap = 10000)),
+                   c("0", "10000", "20000"))
+  expect_identical(offsets(fake_base(rows, cap = 15000), limit = 15000L), "0")
+})
+
+test_that("seatable_query says so when the second page fails", {
+  skip_if_not(pandas_available(), "pandas not available")
+  rows <- paste0("[", paste(rep('{"n":1}', 20000), collapse = ","), "]")
+  base <- fake_base(rows, cap = 15000, fail_at = 15000)
+  expect_warning(
+    expect_warning(
+      df <- read_fake(base, fake_schema(n = "number"), chunksize = NULL,
+                      retries = 0L),
+      "No rows returned"),
+    "partial result: 15000 row")
+  expect_identical(nrow(df), 15000L)
+})
+
 test_that("python = TRUE returns a pandas DataFrame with inferred types", {
   skip_if_not(pandas_available(), "pandas not available")
   rows <- '[{"i":1,"f":0.5,"g":5},{"i":2,"f":1,"g":null},{"i":3,"f":2,"g":6}]'

@@ -111,9 +111,8 @@ seatable_query <- function(sql, con = default_connection(),
     if (is.null(page1)) return(NULL)
     np1 <- reticulate::py_len(page1)
     if (np1 >= limit || np1 < guaranteed_cap) return(finish(list(page1)))
-    probe <- run_one(paste(sql, "LIMIT 1 OFFSET", np1))
-    if (is.null(probe) || reticulate::py_len(probe) == 0)
-      return(finish(list(page1)))
+    # Short of `limit`, so either that is every row or the server capped the
+    # call at np1 rows. Asking for the next np1 tells us which.
     cap <- np1
     pages <- list(page1)
     offset <- np1

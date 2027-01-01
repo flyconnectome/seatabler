@@ -9,6 +9,9 @@
   are blanks in the same column.
 * `seatable_list_rows()` uses the same code to join its pages, so it also keeps
   whole numbers of 2^53 or more exact when there are blanks in the column.
+* `seatable_query()` no longer sends a one-row query after the first page to see
+  whether there are more rows; it just asks for the next page. If that fails,
+  the usual "partial result" warning is now given.
 
 # seatabler 0.2.2
 
