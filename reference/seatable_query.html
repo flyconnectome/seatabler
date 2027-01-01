@@ -28,7 +28,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.svg" class="logo" alt=""><h1>Run a SQL query against a SeaTable server</h1>
-      <small class="dont-index">Source: <a href="https://github.com/flyconnectome/seatabler/blob/v0.2.2/R/query.R" class="external-link"><code>R/query.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/flyconnectome/seatabler/blob/main/R/query.R" class="external-link"><code>R/query.R</code></a></small>
       <div class="d-none name"><code>seatable_query.Rd</code></div>
     </div>
 
@@ -123,11 +123,46 @@ a paginated read stops early because a page kept failing, the rows read so
 far are returned along with a warning saying where it stopped, rather than
 throwing away a read that may have taken minutes.</p>
     </div>
+    <div class="section level2">
+    <h2 id="dates-and-times">Dates and times<a class="anchor" aria-label="anchor" href="#dates-and-times"></a></h2>
+    <p>seatabler treats every date you store in SeaTable
+as a UTC time. Date columns come back as <code>POSIXct</code> in UTC, and a time you
+write comes back as the same instant whatever the time of year.</p><ul><li><p><strong>Reading date columns.</strong> A date cell holds a clock time with no time
+zone. SeaTable 4 and later add the offset of the server's own zone to
+each value returned. FlyTable uses UK time, so it returns e.g.
+<code>2025-07-15T12:00:00+01:00</code> in summer and <code>2025-01-15T12:00:00Z</code> in
+winter; <code>cloud.seatable.io</code> uses German time (<code>+02:00</code> and <code>+01:00</code>).
+That offset is ignored: the clock digits are read as UTC, so all of these
+read back as 12:00 UTC. Date-only columns read back as midnight UTC on
+the stored day.</p></li>
+<li><p><strong>System columns.</strong> <code>_ctime</code> and <code>_mtime</code> are set by the server at the
+moment a row is created or changed, so their offset is honoured and they
+are true UTC instants. The same goes for created time and last modified
+time columns that you add under your own names.</p></li>
+<li><p><strong>Writing.</strong> <code><a href="seatable_update_rows.html">seatable_update_rows()</a></code> and <code><a href="seatable_update_rows.html">seatable_append_rows()</a></code>
+convert <code>POSIXct</code> and <code>POSIXlt</code> columns to UTC and send them without a
+zone, so a time in any time zone is stored as its UTC clock time. <code>Date</code>
+columns are sent as <code>YYYY-MM-DD</code>, and so are times written to a date-only
+column, which keep the calendar date shown in their own time zone.
+Character columns are sent as they are:
+write them as UTC with no zone, e.g. <code>"2025-07-15 11:00:00"</code>. Do not add
+<code>Z</code> or an offset, because the server converts such values to its own
+zone, so they would read back wrong by that zone's offset from UTC: an
+hour in summer for a UK server, one or two hours for a German one.</p></li>
+<li><p><strong>Web interface.</strong> Times typed into the SeaTable web page are stored as
+typed, so enter them in UTC, not in local summer time.</p></li>
+</ul><p>Two limits remain. Date columns store minutes at most, so seconds are
+dropped. And a UTC time that falls in the hour skipped when the server's
+zone moves its clocks forward (01:00–01:59 UTC on the last Sunday in March
+for London) does not exist as a local clock time, so the server stores it
+an hour later.</p>
+    </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
-<span class="r-in"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="seatable_connection.html">seatable_connection</a></span><span class="op">(</span><span class="st">"https://cloud.seatable.io/"</span>, <span class="st">"BANCTABLE_TOKEN"</span>,</span></span>
+<span class="r-in"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="seatable_connection.html">seatable_connection</a></span><span class="op">(</span><span class="st">"https://cloud.seatable.io/"</span>,</span></span>
+<span class="r-in"><span>                           token_envvar <span class="op">=</span> <span class="st">"BANCTABLE_TOKEN"</span>,</span></span>
 <span class="r-in"><span>                           workspace_id <span class="op">=</span> <span class="st">"57832"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu">seatable_query</span><span class="op">(</span><span class="st">"SELECT * FROM banc_meta"</span>, con <span class="op">=</span> <span class="va">con</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>

@@ -28,9 +28,23 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.svg" class="logo" alt=""><h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/flyconnectome/seatabler/blob/v0.2.2/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/flyconnectome/seatabler/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="development version" id="seatabler-development-version">seatabler (development version)<a class="anchor" aria-label="anchor" href="#seatabler-development-version"></a></h2>
+<ul><li>Dates work with SeaTable 4 and later, which return date cells with the server’s zone offset (e.g. <code>+01:00</code> in London summer time). User date columns are read as UTC clock time, ignoring that offset; created and modified time columns (<code>_ctime</code>, <code>_mtime</code> and any you add) honour it, as they are true instants. <code><a href="../reference/seatable_update_rows.html">seatable_update_rows()</a></code> and <code><a href="../reference/seatable_update_rows.html">seatable_append_rows()</a></code> now send <code>POSIXct</code>/<code>POSIXlt</code> columns as zone-less UTC (just the calendar date for date-only columns) and <code>Date</code> columns as <code>YYYY-MM-DD</code>, so a time round-trips to the same instant whatever its time zone or the time of year. This also stops <code>NA</code> dates crashing uploads. See the new “Dates and times” section in <code><a href="../reference/seatable_query.html">?seatable_query</a></code>.</li>
+<li>
+<code><a href="../reference/seatable_query.html">seatable_query()</a></code> joins the pages of a paginated read before converting them to R, rather than after. Converting each page separately could silently turn whole numbers of 2^53 or more into garbage (e.g. 2^53 read back as about 4.45e-308), when a column had such values on one page and a blank or smaller values on another. Pages on which every selected cell is blank no longer lose their rows, and whole numbers of 2^53 or more are no longer rounded when there are blanks in the same column.</li>
+<li>
+<code><a href="../reference/seatable_list_rows.html">seatable_list_rows()</a></code> uses the same code to join its pages, so it also keeps whole numbers of 2^53 or more exact when there are blanks in the column.</li>
+<li>Blank cells in list columns other than multiple-select ones (collaborators, images, files, links, geolocations) always read as <code>NA</code>. They could come back as the text <code>"NaN"</code>.</li>
+<li>Round numbers in text, formula and link-formula columns are written out in full. Some came back in scientific notation, e.g. 100000 as <code>"1e+05"</code>.</li>
+<li>Blanks among the numbers of a formula or text column read as <code>NA</code>. They used to come back as the text <code>"NaN"</code>.</li>
+<li>Date columns that mix cells with and without a time of day read the latter as midnight UTC. They used to become <code>NA</code>.</li>
+<li>
+<code><a href="../reference/seatable_query.html">seatable_query()</a></code> no longer sends a one-row query after the first page to see whether there are more rows; it just asks for the next page. If that fails, the usual “partial result” warning is now given.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.2" id="seatabler-022">seatabler 0.2.2<a class="anchor" aria-label="anchor" href="#seatabler-022"></a></h2>
 <ul><li>Declare the minimum <code>nat.python</code> version in <code>DESCRIPTION</code> (<code>nat.python (&gt;= 0.2.0)</code>). Since 0.2.0 seatabler has called <code><a href="https://rdrr.io/pkg/nat.python/man/check_module.html" class="external-link">nat.python::check_module()</a></code> / <code>simple_python()</code>, which only exist in nat.python 0.2.0; an older nat.python installed cleanly and then failed at call time (<a href="https://github.com/flyconnectome/seatabler/issues/8" class="external-link">#8</a>).</li>
