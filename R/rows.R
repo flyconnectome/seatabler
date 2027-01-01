@@ -52,6 +52,7 @@
 #' @param allow_new_options When a multiple-select value is not already an
 #'   option for its column, whether to add it automatically (via
 #'   [seatable_add_select_options()]) rather than erroring.
+#' @inheritSection seatable_query Dates and times
 #'
 #' @return Logical, invisibly: `TRUE` on success. Failures normally abort with
 #'   the SeaTable error message.
@@ -82,7 +83,8 @@ seatable_update_rows <- function(df, table, base = NULL,
   }
   mscols <- st_resolve_multi_select_cols(df, table, base, con, multi_select_cols)
   df <- df2seatable(df, append = ifelse(append_allowed, NA, FALSE),
-                    multi_select_cols = mscols)
+                    multi_select_cols = mscols,
+                    date_only_cols = st_date_only_cols(df, table, base, con))
   if (length(mscols) > 0)
     df <- st_check_multi_select_values(df, table, base, con, mscols,
                                        allow_new_options = allow_new_options)
@@ -132,7 +134,8 @@ seatable_append_rows <- function(df, table, base = NULL,
     return(invisible(TRUE))
   }
   mscols <- st_resolve_multi_select_cols(df, table, base, con, multi_select_cols)
-  df <- df2seatable(df, append = TRUE, multi_select_cols = mscols)
+  df <- df2seatable(df, append = TRUE, multi_select_cols = mscols,
+                    date_only_cols = st_date_only_cols(df, table, base, con))
   if (length(mscols) > 0)
     df <- st_check_multi_select_values(df, table, base, con, mscols,
                                        allow_new_options = allow_new_options)
@@ -273,8 +276,10 @@ df2appendpayload <- function(x, multi_select_cols = character(0)) {
 
 # private: prepare a data.frame for upload. append = NA means "append or update"
 # (id kept if present); append = TRUE drops id columns; append = FALSE requires
-# a row_id for every row.
-df2seatable <- function(df, append = TRUE, multi_select_cols = character(0)) {
+# a row_id for every row. date_only_cols names the columns that hold a calendar
+# date with no time (see st_date_only_cols).
+df2seatable <- function(df, append = TRUE, multi_select_cols = character(0),
+                        date_only_cols = character(0)) {
   stopifnot(is.data.frame(df))
   if (isTRUE(append)) {
     idcols <- intersect(colnames(df), c("_id", "row_id"))
@@ -304,6 +309,23 @@ df2seatable <- function(df, append = TRUE, multi_select_cols = character(0)) {
   int64cols <- which(vapply(df, bit64::is.integer64, logical(1)))
   for (i in int64cols) df[[i]] <- as.character(df[[i]])
 
+  # send dates as zone-less UTC strings, which st_parse_date reads back
+  # unchanged: the server treats a zone-less time as local and tags it with
+  # that offset, which the reader ignores. Formatting here (rather than leaving
+  # it to jsonlite / pandas) also converts times in other zones to UTC and
+  # copes with NA dates on every upload path.
+  # A time going to a date-only column keeps the calendar date shown in its own
+  # time zone: as.POSIXct("2025-07-15") is local midnight, which in BST is still
+  # the 14th in UTC.
+  for (i in which(vapply(df, st_has_dates, logical(1)))) {
+    dateonly <- colnames(df)[i] %in% date_only_cols
+    fmt <- function(x) st_format_dates(x, dateonly, colnames(df)[i])
+    # in a list column the dates are in the cells; unlist() below would turn
+    # them into bare numbers
+    df[[i]] <- if (st_is_date(df[[i]])) fmt(df[[i]])
+    else lapply(df[[i]], function(v) if (st_is_date(v)) fmt(v) else v)
+  }
+
   multi_select_cols <- intersect(multi_select_cols, colnames(df))
   for (col in multi_select_cols)
     df[[col]] <- st_listify_multiselect_col(df[[col]], col)
@@ -316,6 +338,25 @@ df2seatable <- function(df, append = TRUE, multi_select_cols = character(0)) {
     df[[i]] <- unlist(df[[i]])
   }
   df
+}
+
+st_is_date <- function(x) inherits(x, c("POSIXt", "Date"))
+
+# is x a date(-time) column, or a list column with a date(-time) in any cell?
+# (POSIXlt is itself a list, so check its class first)
+st_has_dates <- function(x) {
+  st_is_date(x) || (is.list(x) && any(vapply(x, st_is_date, logical(1))))
+}
+
+# format dates or times for upload; see df2seatable for the conventions
+st_format_dates <- function(x, dateonly, colname) {
+  isdate <- inherits(x, "Date")
+  # format() would give the text "Inf", e.g. for max() of no dates
+  if (any(is.infinite(if (isdate) x else as.POSIXct(x))))
+    stop("Column '", colname, "' contains infinite dates. Use NA for missing ",
+         "dates.", call. = FALSE)
+  if (isdate || dateonly) format(x, "%Y-%m-%d")
+  else format(as.POSIXct(x), "%Y-%m-%d %H:%M:%S", tz = "UTC")
 }
 
 # normalise a multi-select column into a list-column of character vectors, one
@@ -345,6 +386,17 @@ st_resolve_multi_select_cols <- function(df, table, base, con, multi_select_cols
     return(intersect(multi_select_cols, colnames(df)))
   tidf <- seatable_columns(table, base = base, con = con)
   intersect(tidf$name[tidf$type == "multiple-select"], colnames(df))
+}
+
+# which date(-time) columns of df go to a SeaTable date column whose declared
+# format has no time part. Only looks up the schema when df has such columns.
+st_date_only_cols <- function(df, table, base, con) {
+  timecols <- colnames(df)[vapply(df, st_has_dates, logical(1))]
+  if (length(timecols) == 0) return(character(0))
+  tidf <- seatable_columns(table, base = base, con = con)
+  dateonly <- vapply(tidf$data, function(d)
+    is.character(d$format) && !grepl("H", d$format, fixed = TRUE), logical(1))
+  intersect(tidf$name[tidf$type == "date" & dateonly], timecols)
 }
 
 # reject (or, with allow_new_options, add) multi-select values that are not

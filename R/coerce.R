@@ -72,8 +72,8 @@ st_fix_coltypes <- function(df, tidf, tz='UTC') {
     newtype=tidf$rtype[match(col, tidf$name)]
     curtype=coltypes[col]
     if(isTRUE(curtype==newtype) || coltypes[col]=="list") next
-    if(col %in% c("_mtime", "_ctime") || isTRUE(sttype=='mtime')) {
-      # one of the automatic timestamp columns
+    if(col %in% c("_mtime", "_ctime") || isTRUE(sttype %in% c('mtime', 'ctime'))) {
+      # one of the automatic timestamp columns, including user-named ones
       df[[col]]=st_parse_date(df[[col]], format = 'timestamp', tz=tz)
     } else {
       if(is.na(newtype)) next
@@ -106,13 +106,22 @@ st_parse_date <- function(x, colinfo=NULL,
             ymd="%Y-%m-%d",
             timestamp="%Y-%m-%dT%H:%M:%OS%z")
   format=match.arg(format)
+  # already parsed upstream, e.g. from a pandas datetime column
+  if (inherits(x, 'POSIXt')) return(x)
+  # system timestamps (_mtime, now()) are true instants: honour their offset
+  instant <- identical(format, 'timestamp')
   format <- if(format!="guess") format
   else  if(!is.null(colinfo$format)) {
     if(colinfo$format=="YYYY-MM-DD HH:mm")
       "ymdhm"
     else if(colinfo$format=="YYYY-MM-DD")
       "ymd"
-    else {
+    else if (all(is.na(x) | !nzchar(x) |
+                 grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}", x, perl = TRUE))) {
+      # other formats, e.g. "DD/MM/YYYY HH:mm", only change how the web page
+      # shows the date: the values themselves are still year-month-day
+      if (grepl("H", colinfo$format, fixed = TRUE)) "ymdhm" else "ymd"
+    } else {
       warning("Unrecognised date format:", colinfo$format)
       NA
     }
@@ -134,20 +143,35 @@ st_parse_date <- function(x, colinfo=NULL,
     }
   }
   if(is.na(format)) return(x)
-  stopifnot(format %in% names(formats))
-
-  if(format=='ymdhm') {
-    # list_rows and SQL give different date formats for seatable date fields!
-    # list_rows: "2021-06-23 07:01"
-    # SQL: '2022-01-12T09:30:00Z' (GMT) '2021-08-05 08:30:00' (other)
-    if(any(grepl("[0-2][0-9]:[0-5][0-9]:[0-6][0-9]", x, perl = T)))
-      format="ymdhms"
+  # Since SeaTable 4 user date cells come back as ISO 8601 strings tagged
+  # with the base's local offset (e.g. +01:00 in BST, Z in GMT). Writers
+  # (see df2seatable) send zone-less UTC wall-clock times, which the server
+  # stores as local, so that offset is spurious: keep the wall-clock digits and
+  # read them as UTC, as older servers returned them. Date-only columns likewise
+  # keep the calendar date as written.
+  # Older servers, and the python client when there is no API gateway, instead
+  # give "2021-08-05 08:30:00"; list_rows gives "2021-08-05 08:30". One column
+  # can mix these, so bring them all to the same form.
+  timed <- grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}", x,
+                 perl = TRUE)
+  if (any(timed) && !instant) {
+    x[timed] <- sub("(\\.[0-9]+)?(Z|[+-][0-9]{2}:?[0-9]{2})?$", "", x[timed],
+                    perl = TRUE)
+    x[timed] <- sub("T", " ", x[timed], fixed = TRUE)
+    if (identical(format, 'ymd')) x[timed] <- substr(x[timed], 1, 10)
+    else {
+      x <- sub("( [0-9]{2}:[0-9]{2})$", "\\1:00", x, perl = TRUE)
+      format <- "ymdhms"
+    }
   }
-  if(format=='ymdhms') {
-    # there is some strange bug in the python client for GMT datetimes
-    # related to https://github.com/seatable/seatable-api-python/issues/53
-    x=sub('Z', '', x, fixed = T)
-    x=sub('T', ' ', x, fixed = T)
+  if (identical(format, 'timestamp')) {
+    # add seconds if missing, then normalise the zone to +hhmm, which both
+    # lubridate and base::strptime understand; no zone at all is read as UTC
+    x <- sub("(T[0-9]{2}:[0-9]{2})(Z|[+-]|$)", "\\1:00\\2", x, perl = TRUE)
+    x <- sub("Z$", "+0000", x)
+    x <- sub("([+-][0-2][0-9]):([0-5][0-9])$", "\\1\\2", x, perl = TRUE)
+    nozone <- !is.na(x) & grepl("T[0-9:.]+$", x, perl = TRUE)
+    x[nozone] <- paste0(x[nozone], "+0000")
   }
   # a column can also hold cells with no time of day: read those as midnight
   # rather than failing to parse them
@@ -164,9 +188,6 @@ st_parse_date <- function(x, colinfo=NULL,
     x[is.na(x)]=NA_character_
     lubridate::fast_strptime(x, format_str, tz=tz, lt = FALSE)
   } else {
-    # remove colon from timezone to keep base::strptime happy
-    if(format=='timestamp')
-      x=sub("([+\\-][0-2][0-9]):([0-5][0-9])$","\\1\\2",x, perl = T)
     strptime(x, format_str, tz=tz)
   }
 }

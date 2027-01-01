@@ -1,5 +1,15 @@
 # seatabler (development version)
 
+* Dates work with SeaTable 4 and later, which return date cells with the
+  server's zone offset (e.g. `+01:00` in London summer time). User date columns
+  are read as UTC clock time, ignoring that offset; created and modified time
+  columns (`_ctime`, `_mtime` and any you add) honour it, as they are true
+  instants. `seatable_update_rows()` and `seatable_append_rows()` now send
+  `POSIXct`/`POSIXlt` columns as zone-less UTC (just the calendar date for
+  date-only columns) and `Date` columns as `YYYY-MM-DD`, so a time round-trips
+  to the same instant whatever its time zone or the time of year. This also
+  stops `NA` dates crashing uploads. See the new "Dates and times" section in
+  `?seatable_query`.
 * `seatable_query()` joins the pages of a paginated read before converting them
   to R, rather than after. Converting each page separately could silently turn
   whole numbers of 2^53 or more into garbage (e.g. 2^53 read back as about
