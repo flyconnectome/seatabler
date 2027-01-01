@@ -108,6 +108,21 @@ for (reader in c("query", "list_rows")) {
   })
 }
 
+test_that("blank cells in list and object columns are NA, not \"NaN\"", {
+  skip_if_not(pandas_available(), "pandas not available")
+  schema <- fake_schema(who = "collaborator", pic = "image", at = "geolocation",
+                        t = "text")
+  rows <- '[{"t":"a", "who":["x","y"], "pic":["u1"], "at":{"lng":1,"lat":2}},
+            {"t":"b", "who":["x"],     "pic":["u2"], "at":{"lng":3,"lat":4}},
+            {"t":"c"}, {"t":"d"}]'
+  for (reader in c("query", "list_rows")) for (chunksize in c(2L, 10L)) {
+    df <- read_fake(rows, schema, reader, chunksize = chunksize)
+    expect_identical(df$who, c("x,y", "x", NA, NA))
+    expect_identical(df$pic, c("u1", "u2", NA, NA))
+    expect_identical(df$at, c("1,2", "3,4", NA, NA))
+  }
+})
+
 test_that("seatable_query keeps selected columns in order, including aliases", {
   skip_if_not(pandas_available(), "pandas not available")
   # `b` is an alias, so it has no schema entry to fix its type afterwards

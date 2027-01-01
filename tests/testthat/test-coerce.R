@@ -36,11 +36,9 @@ test_that("st_coerce_df treats a scalar NA multi-select cell as empty", {
   out <- seatabler:::st_coerce_df(df, tidf = tidf, collapse = TRUE)
   expect_equal(out$tags, c("a,b", NA))
 
-  # without the schema it cannot know `tags` is multi-select, so the scalar NA
-  # is collapsed like any value and stringifies to a literal "NA" -- exactly the
-  # bug the schema-aware path above prevents.
+  # the same goes for list columns that are not known to be multi-select
   out2 <- seatabler:::st_coerce_df(df, tidf = NULL, collapse = TRUE)
-  expect_equal(out2$tags, c("a,b", "NA"))
+  expect_equal(out2$tags, c("a,b", NA))
 })
 
 test_that("st_coerce_df unlists an all-length-1 list column", {

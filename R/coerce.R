@@ -21,20 +21,13 @@ st_coerce_df <- function(df, tidf = NULL, collapse = TRUE) {
   if(!isTRUE(ncol(df)>0))
     return(df)
   nr=nrow(df)
-  mscols=if(!is.null(tidf)) tidf$name[tidf$type=='multiple-select'] else character(0)
   listcols=sapply(df, is.list)
   for(i in which(listcols)) {
-    # a genuinely unset multi-select cell can arrive in different shapes
-    # depending on chunk boundaries: character(0)/NULL from the
-    # seatable/pandas conversion, or a scalar NA/NaN -- pandas fills a
-    # column with float NaN when, for a given fetch, at least one but not
-    # all rows lack the underlying key, which depends on which rows happen
-    # to be batched together, not on the actual cell content. For
-    # multi-select columns specifically, treat a scalar NA/NaN cell as
-    # empty too, rather than as a literal option named "NaN"
-    isna=if(colnames(df)[i] %in% mscols)
-      vapply(df[[i]], function(v) length(v)==1 && is.na(v), logical(1))
-    else rep(FALSE, length(df[[i]]))
+    # an unset cell in a list column (multiple-select, collaborator, image,
+    # link, geolocation ...) can arrive as character(0)/NULL or as a scalar
+    # NA/NaN, which is how pandas fills in rows that lack the key. Treat them
+    # all as empty, rather than reading NaN as a literal value named "NaN"
+    isna=vapply(df[[i]], function(v) length(v)==1 && is.na(v), logical(1))
     li=lengths(df[[i]])
     li[isna]=0L
     if(isTRUE(all(li==1))) {
