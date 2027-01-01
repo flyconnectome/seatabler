@@ -12,6 +12,8 @@
 * Blank cells in list columns other than multiple-select ones (collaborators,
   images, files, links, geolocations) always read as `NA`. They could come back
   as the text `"NaN"`.
+* Date columns that mix cells with and without a time of day read the latter as
+  midnight UTC. They used to become `NA`.
 * `seatable_query()` no longer sends a one-row query after the first page to see
   whether there are more rows; it just asks for the next page. If that fails,
   the usual "partial result" warning is now given.

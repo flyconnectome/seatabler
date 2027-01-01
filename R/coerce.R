@@ -142,6 +142,12 @@ st_parse_date <- function(x, colinfo=NULL,
     x=sub('Z', '', x, fixed = T)
     x=sub('T', ' ', x, fixed = T)
   }
+  # a column can also hold cells with no time of day: read those as midnight
+  # rather than failing to parse them
+  dateonly <- grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", x)
+  midnight <- c(ymdhm = " 00:00", ymdhms = " 00:00:00",
+                timestamp = "T00:00:00+0000", ymd = "")[[format]]
+  x[dateonly] <- paste0(x[dateonly], midnight)
   format_str=formats[format]
 
   if(is.na(lubridate))

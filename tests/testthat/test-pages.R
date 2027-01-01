@@ -123,6 +123,18 @@ test_that("blank cells in list and object columns are NA, not \"NaN\"", {
   }
 })
 
+test_that("a date column can mix cells with and without a time", {
+  skip_if_not(pandas_available(), "pandas not available")
+  rows <- '[{"d":"2024-01-02"},{"d":null},{"d":"2024-01-02 10:30"},
+            {"d":"2024-01-03"}]'
+  expected <- as.POSIXct(c("2024-01-02 00:00", NA, "2024-01-02 10:30",
+                           "2024-01-03 00:00"), tz = "UTC")
+  schema <- fake_schema(d = "date")
+  expect_equal(read_fake(rows, schema)$d, expected)
+  schema$data <- list(list(format = "YYYY-MM-DD HH:mm"))
+  expect_equal(read_fake(rows, schema)$d, expected)
+})
+
 test_that("seatable_query keeps selected columns in order, including aliases", {
   skip_if_not(pandas_available(), "pandas not available")
   # `b` is an alias, so it has no schema entry to fix its type afterwards
