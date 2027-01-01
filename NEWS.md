@@ -1,3 +1,13 @@
+# seatabler (development version)
+
+* `seatable_query()` joins the pages of a paginated read before converting them
+  to R, rather than after. Converting each page separately could silently turn
+  whole numbers of 2^53 or more into garbage (e.g. 2^53 read back as about
+  4.45e-308), when a column had such values on one page and a blank or smaller
+  values on another. Pages on which every selected cell is blank no longer lose
+  their rows, and whole numbers of 2^53 or more are no longer rounded when there
+  are blanks in the same column.
+
 # seatabler 0.2.2
 
 * Declare the minimum `nat.python` version in `DESCRIPTION`
