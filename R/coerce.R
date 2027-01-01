@@ -142,12 +142,16 @@ st_parse_date <- function(x, colinfo=NULL,
   # stores as local, so that offset is spurious: keep the wall-clock digits and
   # read them as UTC, as older servers returned them. Date-only columns likewise
   # keep the calendar date as written.
-  iso <- grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", x, perl = TRUE)
-  if (any(iso) && !instant) {
-    x[iso] <- sub("(\\.[0-9]+)?(Z|[+-][0-9]{2}:?[0-9]{2})$", "", x[iso],
-                  perl = TRUE)
-    x[iso] <- sub("T", " ", x[iso], fixed = TRUE)
-    if (identical(format, 'ymd')) x[iso] <- substr(x[iso], 1, 10)
+  # Older servers, and the python client when there is no API gateway, instead
+  # give "2021-08-05 08:30:00"; list_rows gives "2021-08-05 08:30". One column
+  # can mix these, so bring them all to the same form.
+  timed <- grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}", x,
+                 perl = TRUE)
+  if (any(timed) && !instant) {
+    x[timed] <- sub("(\\.[0-9]+)?(Z|[+-][0-9]{2}:?[0-9]{2})?$", "", x[timed],
+                    perl = TRUE)
+    x[timed] <- sub("T", " ", x[timed], fixed = TRUE)
+    if (identical(format, 'ymd')) x[timed] <- substr(x[timed], 1, 10)
     else {
       x <- sub("( [0-9]{2}:[0-9]{2})$", "\\1:00", x, perl = TRUE)
       format <- "ymdhms"

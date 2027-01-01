@@ -197,3 +197,23 @@ test_that("system timestamps honour their zone offset", {
                        "2026-03-29 02:30:00", NA))
   }
 })
+
+test_that("st_parse_date reads space-separated times with seconds", {
+  # older servers, and the python client without the API gateway, give this form
+  x <- c("2021-08-05 08:30:00", "2021-08-06 09:15:20", "2021-06-23 07:01",
+         "2021-08-05 08:30:00Z", NA)
+  want <- c("2021-08-05 08:30:00", "2021-08-06 09:15:20", "2021-06-23 07:01:00",
+            "2021-08-05 08:30:00", NA)
+  lubs <- c(FALSE, if (requireNamespace("lubridate", quietly = TRUE)) TRUE)
+  for (lub in lubs) {
+    for (ci in list(NULL, list(format = "YYYY-MM-DD HH:mm"))) {
+      out <- sp(x, colinfo = ci, lubridate = lub)
+      expect_identical(format(out, "%Y-%m-%d %H:%M:%S", tz = "UTC"), want)
+      # a column in which every cell has seconds
+      out <- sp(x[1:2], colinfo = ci, lubridate = lub)
+      expect_identical(format(out, "%Y-%m-%d %H:%M:%S", tz = "UTC"), want[1:2])
+    }
+    out <- sp(x, colinfo = list(format = "YYYY-MM-DD"), lubridate = lub)
+    expect_identical(format(out, "%Y-%m-%d", tz = "UTC"), substr(want, 1, 10))
+  }
+})
