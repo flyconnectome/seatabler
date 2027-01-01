@@ -56,6 +56,14 @@ test_that("dates held in a list column are sent as dates", {
   expect_identical(out$day, c("2025-07-15", NA))
 })
 
+test_that("df2seatable rejects infinite dates", {
+  df <- data.frame(row_id = "r1", stringsAsFactors = FALSE)
+  df$when <- as.POSIXct(Inf, tz = "UTC")
+  expect_error(seatabler:::df2seatable(df, append = FALSE), "'when'.*infinite")
+  df$when <- as.Date(-Inf)
+  expect_error(seatabler:::df2seatable(df, append = FALSE), "'when'.*infinite")
+})
+
 test_that("st_date_only_cols finds date-only targets from the schema", {
   tidf <- data.frame(name = c("day", "eu", "when", "nofmt", "txt"),
                      type = c("date", "date", "date", "date", "text"),

@@ -319,7 +319,7 @@ df2seatable <- function(df, append = TRUE, multi_select_cols = character(0),
   # the 14th in UTC.
   for (i in which(vapply(df, st_has_dates, logical(1)))) {
     dateonly <- colnames(df)[i] %in% date_only_cols
-    fmt <- function(x) st_format_dates(x, dateonly)
+    fmt <- function(x) st_format_dates(x, dateonly, colnames(df)[i])
     # in a list column the dates are in the cells; unlist() below would turn
     # them into bare numbers
     df[[i]] <- if (st_is_date(df[[i]])) fmt(df[[i]])
@@ -349,8 +349,13 @@ st_has_dates <- function(x) {
 }
 
 # format dates or times for upload; see df2seatable for the conventions
-st_format_dates <- function(x, dateonly) {
-  if (inherits(x, "Date") || dateonly) format(x, "%Y-%m-%d")
+st_format_dates <- function(x, dateonly, colname) {
+  isdate <- inherits(x, "Date")
+  # format() would give the text "Inf", e.g. for max() of no dates
+  if (any(is.infinite(if (isdate) x else as.POSIXct(x))))
+    stop("Column '", colname, "' contains infinite dates. Use NA for missing ",
+         "dates.", call. = FALSE)
+  if (isdate || dateonly) format(x, "%Y-%m-%d")
   else format(as.POSIXct(x), "%Y-%m-%d %H:%M:%S", tz = "UTC")
 }
 
