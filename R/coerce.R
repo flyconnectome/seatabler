@@ -86,7 +86,11 @@ st_fix_coltypes <- function(df, tidf, tz='UTC') {
         newcol=try(methods::as(df[[col]], newtype), silent = T)
         if(inherits(newcol, 'try-error'))
           warning("Unable to change column: ", col, " to type: ", newtype)
-        else df[[col]]=newcol
+        else {
+          # pandas uses NaN for a blank in a numeric column: not the text "NaN"
+          newcol[is.na(df[[col]])]=NA
+          df[[col]]=newcol
+        }
       }
     }
   }

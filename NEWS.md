@@ -14,6 +14,8 @@
   as the text `"NaN"`.
 * Round numbers in text, formula and link-formula columns are written out in
   full. Some came back in scientific notation, e.g. 100000 as `"1e+05"`.
+* Blanks among the numbers of a formula or text column read as `NA`. They used to
+  come back as the text `"NaN"`.
 * Date columns that mix cells with and without a time of day read the latter as
   midnight UTC. They used to become `NA`.
 * `seatable_query()` no longer sends a one-row query after the first page to see

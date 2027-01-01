@@ -94,6 +94,15 @@ test_that("st_coerce_df writes round numbers out in full as text", {
   expect_identical(getOption("scipen"), 0L)
 })
 
+test_that("st_coerce_df reads a blank in a numeric column as NA in text", {
+  tidf <- data.frame(name = c("x", "i"), type = "formula", rtype = "character")
+  df <- data.frame(x = c(3, NaN, NA))
+  df$i <- bit64::as.integer64(c("720575940621039145", NA, "5"))
+  out <- st_coerce_df(df, tidf)
+  expect_identical(out$x, c("3", NA, NA))
+  expect_identical(out$i, c("720575940621039145", NA, "5"))
+})
+
 test_that("st_coerce_df parses timestamp columns to POSIXt", {
   df <- data.frame(`_mtime` = c("2021-06-23T07:01:00+00:00",
                                 "2022-01-12T09:30:00+00:00"),
