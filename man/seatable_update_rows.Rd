@@ -95,22 +95,27 @@ as a UTC time. Date columns come back as \code{POSIXct} in UTC, and a time you
 write comes back as the same instant whatever the time of year.
 \itemize{
 \item \strong{Reading date columns.} A date cell holds a clock time with no time
-zone. SeaTable 4 and later add the offset of the server's own zone
-(Europe/London on FlyTable) to each value returned, e.g.
+zone. SeaTable 4 and later add the offset of the server's own zone to
+each value returned. FlyTable uses UK time, so it returns e.g.
 \verb{2025-07-15T12:00:00+01:00} in summer and \verb{2025-01-15T12:00:00Z} in
-winter. That offset is ignored: the clock digits are read as UTC, so both
+winter; \code{cloud.seatable.io} uses German time (\code{+02:00} and \code{+01:00}).
+That offset is ignored: the clock digits are read as UTC, so all of these
 read back as 12:00 UTC. Date-only columns read back as midnight UTC on
 the stored day.
 \item \strong{System columns.} \verb{_ctime} and \verb{_mtime} are set by the server at the
 moment a row is created or changed, so their offset is honoured and they
-are true UTC instants.
+are true UTC instants. The same goes for created time and last modified
+time columns that you add under your own names.
 \item \strong{Writing.} \code{\link[=seatable_update_rows]{seatable_update_rows()}} and \code{\link[=seatable_append_rows]{seatable_append_rows()}}
 convert \code{POSIXct} and \code{POSIXlt} columns to UTC and send them without a
 zone, so a time in any time zone is stored as its UTC clock time. \code{Date}
-columns are sent as \code{YYYY-MM-DD}. Character columns are sent as they are:
+columns are sent as \code{YYYY-MM-DD}, and so are times written to a date-only
+column, which keep the calendar date shown in their own time zone.
+Character columns are sent as they are:
 write them as UTC with no zone, e.g. \code{"2025-07-15 11:00:00"}. Do not add
 \code{Z} or an offset, because the server converts such values to its own
-zone, and in summer they would read back an hour out.
+zone, so they would read back wrong by that zone's offset from UTC: an
+hour in summer for a UK server, one or two hours for a German one.
 \item \strong{Web interface.} Times typed into the SeaTable web page are stored as
 typed, so enter them in UTC, not in local summer time.
 }
