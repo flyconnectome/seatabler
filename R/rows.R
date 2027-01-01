@@ -83,7 +83,8 @@ seatable_update_rows <- function(df, table, base = NULL,
   }
   mscols <- st_resolve_multi_select_cols(df, table, base, con, multi_select_cols)
   df <- df2seatable(df, append = ifelse(append_allowed, NA, FALSE),
-                    multi_select_cols = mscols)
+                    multi_select_cols = mscols,
+                    date_only_cols = st_date_only_cols(df, table, base, con))
   if (length(mscols) > 0)
     df <- st_check_multi_select_values(df, table, base, con, mscols,
                                        allow_new_options = allow_new_options)
@@ -133,7 +134,8 @@ seatable_append_rows <- function(df, table, base = NULL,
     return(invisible(TRUE))
   }
   mscols <- st_resolve_multi_select_cols(df, table, base, con, multi_select_cols)
-  df <- df2seatable(df, append = TRUE, multi_select_cols = mscols)
+  df <- df2seatable(df, append = TRUE, multi_select_cols = mscols,
+                    date_only_cols = st_date_only_cols(df, table, base, con))
   if (length(mscols) > 0)
     df <- st_check_multi_select_values(df, table, base, con, mscols,
                                        allow_new_options = allow_new_options)
@@ -274,8 +276,10 @@ df2appendpayload <- function(x, multi_select_cols = character(0)) {
 
 # private: prepare a data.frame for upload. append = NA means "append or update"
 # (id kept if present); append = TRUE drops id columns; append = FALSE requires
-# a row_id for every row.
-df2seatable <- function(df, append = TRUE, multi_select_cols = character(0)) {
+# a row_id for every row. date_only_cols names the columns that hold a calendar
+# date with no time (see st_date_only_cols).
+df2seatable <- function(df, append = TRUE, multi_select_cols = character(0),
+                        date_only_cols = character(0)) {
   stopifnot(is.data.frame(df))
   if (isTRUE(append)) {
     idcols <- intersect(colnames(df), c("_id", "row_id"))
@@ -310,10 +314,11 @@ df2seatable <- function(df, append = TRUE, multi_select_cols = character(0)) {
   # that offset, which the reader ignores. Formatting here (rather than leaving
   # it to jsonlite / pandas) also converts times in other zones to UTC and
   # copes with NA dates on every upload path.
-  datecols <- which(vapply(df, inherits, logical(1), c("POSIXt", "Date")))
-  for (i in datecols) {
-    df[[i]] <- if (inherits(df[[i]], "Date")) format(df[[i]], "%Y-%m-%d")
-    else format(as.POSIXct(df[[i]]), "%Y-%m-%d %H:%M:%S", tz = "UTC")
+  # A time going to a date-only column keeps the calendar date shown in its own
+  # time zone: as.POSIXct("2025-07-15") is local midnight, which in BST is still
+  # the 14th in UTC.
+  for (i in which(vapply(df, st_is_date, logical(1)))) {
+    df[[i]] <- st_format_dates(df[[i]], colnames(df)[i] %in% date_only_cols)
   }
 
   multi_select_cols <- intersect(multi_select_cols, colnames(df))
@@ -328,6 +333,14 @@ df2seatable <- function(df, append = TRUE, multi_select_cols = character(0)) {
     df[[i]] <- unlist(df[[i]])
   }
   df
+}
+
+st_is_date <- function(x) inherits(x, c("POSIXt", "Date"))
+
+# format dates or times for upload; see df2seatable for the conventions
+st_format_dates <- function(x, dateonly) {
+  if (inherits(x, "Date") || dateonly) format(x, "%Y-%m-%d")
+  else format(as.POSIXct(x), "%Y-%m-%d %H:%M:%S", tz = "UTC")
 }
 
 # normalise a multi-select column into a list-column of character vectors, one
@@ -357,6 +370,17 @@ st_resolve_multi_select_cols <- function(df, table, base, con, multi_select_cols
     return(intersect(multi_select_cols, colnames(df)))
   tidf <- seatable_columns(table, base = base, con = con)
   intersect(tidf$name[tidf$type == "multiple-select"], colnames(df))
+}
+
+# which date(-time) columns of df go to a SeaTable date column whose declared
+# format has no time part. Only looks up the schema when df has such columns.
+st_date_only_cols <- function(df, table, base, con) {
+  timecols <- colnames(df)[vapply(df, st_is_date, logical(1))]
+  if (length(timecols) == 0) return(character(0))
+  tidf <- seatable_columns(table, base = base, con = con)
+  dateonly <- vapply(tidf$data, function(d)
+    is.character(d$format) && !grepl("H", d$format, fixed = TRUE), logical(1))
+  intersect(tidf$name[tidf$type == "date" & dateonly], timecols)
 }
 
 # reject (or, with allow_new_options, add) multi-select values that are not

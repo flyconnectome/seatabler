@@ -27,6 +27,38 @@ test_that("df2seatable sends dates as zone-less UTC strings", {
   expect_identical(out$day, c("2025-07-15", NA))
 })
 
+test_that("times sent to a date-only column keep their own calendar date", {
+  # local midnight in BST is 23:00 the day before in UTC
+  df <- data.frame(row_id = c("r1", "r2"), stringsAsFactors = FALSE)
+  df$day <- as.POSIXct(c("2025-07-15", NA), tz = "Europe/London")
+  df$when <- df$day
+  # midnight UTC is what a date-only column reads back as
+  df$back <- as.POSIXct(c("2025-07-15", NA), tz = "UTC")
+  out <- seatabler:::df2seatable(df, append = FALSE,
+                                 date_only_cols = c("day", "back"))
+  expect_identical(out$day, c("2025-07-15", NA))
+  expect_identical(out$back, c("2025-07-15", NA))
+  expect_identical(out$when, c("2025-07-14 23:00:00", NA))
+})
+
+test_that("st_date_only_cols finds date-only targets from the schema", {
+  tidf <- data.frame(name = c("day", "eu", "when", "nofmt", "txt"),
+                     type = c("date", "date", "date", "date", "text"),
+                     stringsAsFactors = FALSE)
+  tidf$data <- list(list(format = "YYYY-MM-DD"), list(format = "DD/MM/YYYY"),
+                    list(format = "YYYY-MM-DD HH:mm"), NULL, NULL)
+  local_mocked_bindings(seatable_columns = function(...) tidf)
+  now <- Sys.time()
+  df <- data.frame(day = now, eu = now, when = now, nofmt = now, txt = now)
+  expect_setequal(seatabler:::st_date_only_cols(df, "t", NULL, NULL),
+                  c("day", "eu"))
+  # no date-time columns: no schema lookup
+  local_mocked_bindings(seatable_columns = function(...) stop("looked up"))
+  expect_identical(
+    seatabler:::st_date_only_cols(data.frame(day = "x"), "t", NULL, NULL),
+    character(0))
+})
+
 test_that("df2seatable enforces ids on update and drops them on append", {
   # update (append = FALSE) needs a row_id for every row
   expect_error(seatabler:::df2seatable(data.frame(v = 1), append = FALSE),
